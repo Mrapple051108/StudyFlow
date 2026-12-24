@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T10:33:23+00:00",
+  "generated_at": "2026-12-24T10:44:20+00:00",
   "courses": [
     {
       "id": "operating_system",
@@ -25,31 +25,31 @@
         "short_answer": 37,
         "single_choice": 123
       },
-      "total_bytes": 618176,
+      "total_bytes": 614784,
       "files": {
         "course.json": {
           "kind": "meta",
           "sha256": "12af2ef3d6e81d54b8d144da33f0c0f9b11fa5d2da1a3c7d968f938b48dfb86b",
-          "size": 388
+          "size": 375
         },
         "knowledge_map.json": {
           "kind": "knowledge_map",
           "sha256": "7710bf29bb72ab001d73f0c11129c5a96c23d51bf4f1ab17df38f4e53813d0ba",
-          "size": 19900
+          "size": 19253
         },
         "materials/01_操作系统复习知识点.md": {
           "kind": "material",
           "sha256": "a8bd287f71651bf791ba5c281f6a13e4c43bf79c465c2bf64a2888c1ec74afd2",
-          "size": 46122,
+          "size": 45674,
           "title": "1. 操作系统复习知识点梳理",
-          "doc_hash": "d_2cedfaefdbc5"
+          "doc_hash": "d_2784fe38588e"
         },
         "materials/02_练习题精讲与专题复习.md": {
           "kind": "material",
           "sha256": "b22de9406018e1741b987a0710b9f643f21fccbcb2b3462ffdcc29f961b487a5",
-          "size": 75220,
+          "size": 74430,
           "title": "3. 练习题精讲与专题复习",
-          "doc_hash": "d_6a4d6289a3be"
+          "doc_hash": "d_c46201b0e4ed"
         },
         "questions/calculation/01_调度与内存综合计算.json": {
           "kind": "questions",
@@ -214,7 +214,7 @@
         "questions/multiple_choice/02_易错综合与进阶多选题单.json": {
           "kind": "questions",
           "sha256": "a661727771be6b0ac1ac4ec8b937f008b5490f1779f6afe78f4d4da890ffa587",
-          "size": 33014,
+          "size": 32465,
           "pack_id": "os_multiple_choice_advanced",
           "title": "易错综合与进阶多选题单",
           "type_folder": "multiple_choice",
@@ -433,7 +433,7 @@
         "questions/single_choice/02_进阶陷阱与408真题风单选.json": {
           "kind": "questions",
           "sha256": "ce3cc347aea5d2911bf2155a4eda5c768224d3dcd36bf3b2b5d91d34970e4a58",
-          "size": 61431,
+          "size": 60486,
           "pack_id": "os_single_choice_advanced",
           "title": "进阶陷阱与408真题风单选",
           "type_folder": "single_choice",
