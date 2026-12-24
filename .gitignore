@@ -21,4 +21,7 @@ data/study_records.db
 data/study_records.db-wal
 data/study_records.db-shm
 data/index_cache.json
+data/sync_config.json
+data/sync_backups/
+courses/*/.sync_state.json
 *.log

@@ -145,6 +145,7 @@ def create_session(
     type_quotas: dict[str, int] | None = None,
     allowed_types: list[str] | None = None,
     modules: list[str] | None = None,
+    pack_ids: list[str] | None = None,
     strategy: str = "all_random",
     shuffle_options: bool = True,
     source_session_id: str | None = None,
@@ -154,6 +155,11 @@ def create_session(
     rng = random.Random()
 
     all_questions = list(course.questions.values())
+    if pack_ids:
+        pack_set = set(pack_ids)
+        all_questions = [
+            q for q in all_questions if any(pid in (q.get("packs") or []) for pid in pack_set)
+        ]
     if modules:
         mod_set = set(modules)
         all_questions = [q for q in all_questions if q["module"] in mod_set]
@@ -214,7 +220,7 @@ def create_session(
         rng.shuffle(selected)
 
     if not selected:
-        raise HTTPException(400, "当前筛选条件下没有可用题目，请放宽题型、章节或策略限制")
+        raise HTTPException(400, "当前筛选条件下没有可用题目，请放宽题型、题单、章节或策略限制")
 
     question_hashes = [q["q_hash"] for q in selected]
     option_orders: dict[str, list[str]] = {}
@@ -233,6 +239,7 @@ def create_session(
         "type_quotas": type_quotas or {},
         "allowed_types": allowed_types or [],
         "modules": modules or [],
+        "pack_ids": pack_ids or [],
         "strategy": strategy,
         "shuffle_options": shuffle_options,
         "source_session_id": source_session_id,

@@ -170,4 +170,31 @@ export const api = {
       body: JSON.stringify({ scope }),
     });
   },
+
+  // 8. Course Repository Sync
+  getSyncConfig() {
+    return request('/api/sync/config');
+  },
+
+  updateSyncConfig(payload) {
+    return request('/api/sync/config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getSyncLocal() {
+    return request('/api/sync/local');
+  },
+
+  checkRemoteSync() {
+    return request('/api/sync/check', { method: 'POST' });
+  },
+
+  applyCourseSync(payload) {
+    return request('/api/sync/apply', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };

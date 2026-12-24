@@ -393,3 +393,186 @@ def test_custom_quiz_lock_subjective_and_report(client: TestClient):
     ref_w = client.post("/api/achievements/refresh", json={"scope": "weekly"})
     assert ref_w.status_code == 200
     assert ref_w.json()["rotation"] == 1
+
+
+def test_real_os_course_typed_packs_summary():
+    # Load real workspace operating_system course directly without touching study_records.db
+    from app.services.course_loader import _load_course
+
+    os_folder = Path(__file__).resolve().parent.parent / "courses" / "operating_system"
+    course = _load_course(os_folder)
+    assert len(course.questions) >= 243
+    assert len(course.question_packs) >= 10
+
+    expected = {
+        "os_single_choice_core": ("single_choice", 93),
+        "os_single_choice_advanced": ("single_choice", 30),
+        "os_multiple_choice_core": ("multiple_choice", 20),
+        "os_multiple_choice_advanced": ("multiple_choice", 15),
+        "os_short_answer_core": ("short_answer", 25),
+        "os_short_answer_deep": ("short_answer", 12),
+        "os_calculation_core": ("calculation", 28),
+        "os_calculation_exam": ("calculation", 12),
+        "os_coding_pv_core": ("coding", 3),
+        "os_coding_pv_advanced": ("coding", 5),
+    }
+    for pid, (folder, cnt) in expected.items():
+        assert pid in course.question_packs
+        pk = course.question_packs[pid]
+        assert pk.type_folder == folder
+        assert pk.question_count == cnt
+        assert pk.metadata()["pack_id"] == pid
+        assert pk.metadata()["question_count"] == cnt
+
+
+def test_typed_folder_inheritance_cross_pack_dedup_and_pack_filter(tmp_path: Path, monkeypatch):
+    courses_dir = tmp_path / "courses"
+    data_dir = tmp_path / "data"
+    cdir = courses_dir / "pack_demo"
+    (cdir / "materials").mkdir(parents=True, exist_ok=True)
+    (cdir / "questions" / "single_choice").mkdir(parents=True, exist_ok=True)
+    (cdir / "questions" / "calculation").mkdir(parents=True, exist_ok=True)
+    (cdir / "course.json").write_text(
+        json.dumps({"id": "pack_demo", "name": "题单测试课程"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    shared_q = {
+        # Note: intentionally omits "type" to test inheritance from single_choice/ folder
+        "module": "进程",
+        "difficulty": "easy",
+        "stem": "进程与程序的本质区别是什么？",
+        "options": [
+            {"key": "A", "text": "动态与静态"},
+            {"key": "B", "text": "存储位置"},
+        ],
+        "answer": "A",
+        "explanation": "进程是动态执行实例。",
+        "knowledge_points": ["进程"],
+    }
+    unique_q2 = {
+        "module": "内存",
+        "difficulty": "medium",
+        "stem": "缺页中断属于哪种中断？",
+        "options": [
+            {"key": "A", "text": "外中断"},
+            {"key": "B", "text": "内中断（异常）"},
+        ],
+        "answer": "B",
+        "explanation": "缺页属于故障异常。",
+        "knowledge_points": ["缺页中断"],
+    }
+    calc_q = {
+        "module": "调度",
+        "difficulty": "hard",
+        "stem": "计算平均周转时间。",
+        "answer": "10ms",
+        "explanation": "公式求解。",
+        "knowledge_points": ["周转时间"],
+    }
+
+    (cdir / "questions" / "single_choice" / "01_core.json").write_text(
+        json.dumps(
+            {
+                "pack_id": "sc_core",
+                "title": "核心单选",
+                "focus": "核心概念",
+                "difficulty": "easy",
+                "tags": ["基础"],
+                "questions": [shared_q, unique_q2],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (cdir / "questions" / "single_choice" / "02_sprint.json").write_text(
+        json.dumps(
+            {
+                "pack_id": "sc_sprint",
+                "title": "冲刺单选",
+                "focus": "高频重练",
+                "difficulty": "hard",
+                "tags": ["冲刺"],
+                "questions": [shared_q],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (cdir / "questions" / "calculation" / "01_calc.json").write_text(
+        json.dumps(
+            {
+                "pack_id": "calc_core",
+                "title": "计算专项",
+                "focus": "周转计算",
+                "difficulty": "hard",
+                "questions": [calc_q],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(config, "COURSES_DIR", courses_dir)
+    monkeypatch.setattr(config, "DATA_DIR", data_dir)
+    monkeypatch.setattr(config, "DB_PATH", data_dir / "study_records.db")
+    monkeypatch.setattr(config, "INDEX_CACHE_PATH", data_dir / "index_cache.json")
+
+    db.init_db()
+    registry.reload()
+    with TestClient(app) as tc:
+        summary = tc.get("/api/courses/pack_demo/summary").json()
+        assert summary["total_questions"] == 3
+        packs = summary["packs"]
+        assert [p["pack_id"] for p in packs] == ["sc_core", "sc_sprint", "calc_core"]
+
+        course = registry.get("pack_demo")
+        shared_hash, _ = compute_question_hash(
+            "pack_demo", "single_choice", shared_q["stem"], shared_q["options"]
+        )
+        assert shared_hash in course.questions
+        assert course.questions[shared_hash]["type"] == "single_choice"
+        assert course.questions[shared_hash]["packs"] == ["sc_core", "sc_sprint"]
+
+        # Filter session strictly by pack_ids=["sc_sprint"] -> only shared_q!
+        sess_res = tc.post(
+            "/api/quiz/sessions",
+            json={
+                "course_id": "pack_demo",
+                "mode": "custom",
+                "type_quotas": {"single_choice": 10, "calculation": 10},
+                "pack_ids": ["sc_sprint"],
+            },
+        )
+        assert sess_res.status_code == 200
+        sess = sess_res.json()
+        assert sess["total_questions"] == 1
+        assert sess["questions"][0]["q_hash"] == shared_hash
+
+        # Filter by calc_core -> only calc_q
+        calc_res = tc.post(
+            "/api/quiz/sessions",
+            json={
+                "course_id": "pack_demo",
+                "mode": "random",
+                "total_count": 10,
+                "pack_ids": ["calc_core"],
+            },
+        )
+        assert calc_res.status_code == 200
+        assert calc_res.json()["total_questions"] == 1
+        assert calc_res.json()["questions"][0]["type"] == "calculation"
+
+        # Non-matching pack_ids + type yields 400 with helpful message mentioning 题单
+        empty_res = tc.post(
+            "/api/quiz/sessions",
+            json={
+                "course_id": "pack_demo",
+                "mode": "random",
+                "total_count": 5,
+                "pack_ids": ["sc_sprint"],
+                "allowed_types": ["calculation"],
+            },
+        )
+        assert empty_res.status_code == 400
+        assert "题单" in empty_res.json()["detail"]

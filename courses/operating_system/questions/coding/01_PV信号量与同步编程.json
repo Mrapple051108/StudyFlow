@@ -1,5 +1,13 @@
 {
+  "pack_id": "os_coding_pv_core",
+  "title": "PV 信号量与同步编程",
   "type": "coding",
+  "focus": "生产者-消费者、读者-写者等经典并发同步互斥 PV 伪代码实现",
+  "difficulty": "hard",
+  "tags": [
+    "PV原语",
+    "并发同步"
+  ],
   "questions": [
     {
       "type": "coding",

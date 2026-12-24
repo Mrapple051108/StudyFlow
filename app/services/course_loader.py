@@ -1,5 +1,7 @@
 import json
+import re
 import tempfile
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import RLock
@@ -9,6 +11,39 @@ from fastapi import HTTPException
 from app import config
 from app.services.hash_utils import compute_doc_hash, compute_kp_hash, compute_question_hash, normalize_text
 from app.services.knowledge_index import Section, build_terms, markdown_headings, split_sections, term_lookup
+
+KNOWN_TYPE_FOLDERS = {"single_choice", "multiple_choice", "short_answer", "calculation", "coding"}
+TYPE_ORDER = ("single_choice", "multiple_choice", "short_answer", "calculation", "coding")
+
+
+@dataclass(frozen=True)
+class QuestionPack:
+    pack_id: str
+    rel_path: str
+    filename: str
+    title: str
+    type_folder: str
+    primary_type: str
+    focus: str
+    difficulty: str
+    tags: list[str]
+    question_count: int
+    type_counts: dict[str, int]
+    question_hashes: list[str]
+
+    def metadata(self) -> dict:
+        return {
+            "pack_id": self.pack_id,
+            "title": self.title,
+            "rel_path": self.rel_path,
+            "type_folder": self.type_folder,
+            "primary_type": self.primary_type,
+            "focus": self.focus,
+            "difficulty": self.difficulty,
+            "tags": list(self.tags),
+            "question_count": self.question_count,
+            "type_counts": dict(self.type_counts),
+        }
 
 
 @dataclass(frozen=True)
@@ -40,6 +75,7 @@ class Course:
     materials: dict[str, Material]
     questions: dict[str, dict]
     knowledge_map: dict
+    question_packs: dict[str, QuestionPack] = field(default_factory=dict)
     sections: list[Section] = field(default_factory=list)
     terms: list[dict] = field(default_factory=list)
     terms_by_name: dict[str, dict] = field(default_factory=dict)
@@ -125,19 +161,72 @@ def multiple_keys(value, option_keys) -> list[str]:
     return []
 
 
-def _load_questions(folder: Path, course_id: str) -> dict[str, dict]:
-    questions = {}
-    for path in sorted((folder / "questions").rglob("*.json"), key=lambda p: p.relative_to(folder).as_posix()):
+def _slug_pack_id(rel_path: str) -> str:
+    slug = rel_path.replace("\\", "/")
+    if slug.startswith("questions/"):
+        slug = slug[len("questions/"):]
+    if slug.lower().endswith(".json"):
+        slug = slug[:-5]
+    slug = slug.replace("/", "__")
+    slug = re.sub(r"[^\w\-]+", "_", slug, flags=re.UNICODE).strip("_")
+    return slug or "pack"
+
+
+def _load_questions(folder: Path, course_id: str) -> tuple[dict[str, dict], dict[str, QuestionPack]]:
+    questions: dict[str, dict] = {}
+    packs: dict[str, QuestionPack] = {}
+    q_dir = folder / "questions"
+    if not q_dir.is_dir():
+        return questions, packs
+
+    sorted_paths = sorted(
+        q_dir.rglob("*.json"),
+        key=lambda p: (
+            0 if len(p.relative_to(folder).parts) >= 3 else 1,
+            p.relative_to(folder).as_posix(),
+        ),
+    )
+
+    for path in sorted_paths:
+        rel_parts = path.relative_to(folder).parts
+        rel_path = path.relative_to(folder).as_posix()
+        type_folder = rel_parts[1] if len(rel_parts) >= 3 else ""
+
         payload = _read_json(path)
-        rows = payload.get("questions") if isinstance(payload, dict) else payload
+        is_dict = isinstance(payload, dict)
+        rows = payload.get("questions") if is_dict else payload
         if not isinstance(rows, list):
             raise ValueError(f"{path.name} 缺少题目数组")
-        module = payload.get("module") if isinstance(payload, dict) else None
+
+        default_type = str(payload.get("type") or "").strip().lower() if is_dict else ""
+        if not default_type and type_folder in KNOWN_TYPE_FOLDERS:
+            default_type = type_folder
+
+        raw_pack_id = str(payload.get("pack_id") or "").strip() if is_dict else ""
+        base_pack_id = raw_pack_id or _slug_pack_id(rel_path)
+        pack_id = base_pack_id
+        suffix = 2
+        while pack_id in packs:
+            pack_id = f"{base_pack_id}_{suffix}"
+            suffix += 1
+
+        title = str(payload.get("title") or "").strip() if is_dict else ""
+        if not title:
+            title = path.stem
+        focus = str(payload.get("focus") or "").strip() if is_dict else ""
+        difficulty = str(payload.get("difficulty") or "medium").strip().lower() if is_dict else "medium"
+        tags = _strings(payload.get("tags")) if is_dict else []
+        module = payload.get("module") if is_dict else None
+
+        pack_hashes_seen: set[str] = set()
+        pack_hashes: list[str] = []
+        pack_type_counts: Counter[str] = Counter()
+
         for row in rows:
             if not isinstance(row, dict):
                 raise ValueError(f"{path.name} 包含无效题目")
             stem = str(row.get("stem") or "").strip()
-            q_type = str(row.get("type") or "").strip().lower()
+            q_type = str(row.get("type") or default_type).strip().lower()
             if not stem or not q_type:
                 raise ValueError(f"{path.name} 中的题目缺少题干或题型")
             options = _options(row.get("options"))
@@ -147,17 +236,51 @@ def _load_questions(folder: Path, course_id: str) -> dict[str, dict]:
             elif q_type == "multiple_choice":
                 answer = multiple_keys(answer, {option["key"] for option in options})
             q_hash, full_hash = compute_question_hash(course_id, q_type, stem, options)
-            questions.setdefault(q_hash, {
-                "q_hash": q_hash, "full_hash": full_hash, "stem": stem, "type": q_type,
-                "module": normalize_text(str(row.get("module") or module or path.stem)),
-                "difficulty": row.get("difficulty") or "medium",
-                "options": options, "correct_answer": answer,
-                "explanation": str(row.get("explanation") or ""),
-                "key_points": row.get("key_points") or [],
-                "knowledge_points": _strings(row.get("knowledge_points")),
-                "source": row.get("source") or "",
-            })
-    return questions
+            if q_hash not in questions:
+                questions[q_hash] = {
+                    "q_hash": q_hash, "full_hash": full_hash, "stem": stem, "type": q_type,
+                    "module": normalize_text(str(row.get("module") or module or path.stem)),
+                    "difficulty": row.get("difficulty") or "medium",
+                    "options": options, "correct_answer": answer,
+                    "explanation": str(row.get("explanation") or ""),
+                    "key_points": row.get("key_points") or [],
+                    "knowledge_points": _strings(row.get("knowledge_points")),
+                    "source": row.get("source") or "",
+                    "pack_id": pack_id,
+                    "packs": [pack_id],
+                }
+            else:
+                q_packs = questions[q_hash].setdefault("packs", [])
+                if pack_id not in q_packs:
+                    q_packs.append(pack_id)
+
+            if q_hash not in pack_hashes_seen:
+                pack_hashes_seen.add(q_hash)
+                pack_hashes.append(q_hash)
+                pack_type_counts[q_type] += 1
+
+        primary_type = default_type
+        if not primary_type and type_folder in KNOWN_TYPE_FOLDERS:
+            primary_type = type_folder
+        if not primary_type and pack_type_counts:
+            primary_type = pack_type_counts.most_common(1)[0][0]
+
+        packs[pack_id] = QuestionPack(
+            pack_id=pack_id,
+            rel_path=rel_path,
+            filename=path.name,
+            title=title,
+            type_folder=type_folder,
+            primary_type=primary_type,
+            focus=focus,
+            difficulty=difficulty,
+            tags=tags,
+            question_count=len(pack_hashes),
+            type_counts=dict(sorted(pack_type_counts.items())),
+            question_hashes=pack_hashes,
+        )
+
+    return questions, packs
 
 
 def _load_course(folder: Path) -> Course:
@@ -186,8 +309,9 @@ def _load_course(folder: Path) -> Course:
                     "preferred_docs": _strings(details.get("preferred_docs")),
                 }
 
+    questions, question_packs = _load_questions(folder, course_id)
     course = Course(course_id, metadata, _load_materials(folder),
-                    _load_questions(folder, course_id), knowledge_map)
+                    questions, knowledge_map, question_packs=question_packs)
     course.sections = [section for doc in course.materials.values() for section in split_sections(doc)]
     course.terms = build_terms(course)
     course.terms_by_name = term_lookup(course.terms)
@@ -232,6 +356,7 @@ class CourseRegistry:
             "courses": [{
                 "id": course.id, "name": course.metadata["name"],
                 "question_count": len(course.questions), "material_count": len(course.materials),
+                "pack_count": len(course.question_packs),
                 "term_count": len(course.terms),
                 "question_hashes": list(course.questions), "doc_hashes": list(course.materials),
             } for course in courses.values()],

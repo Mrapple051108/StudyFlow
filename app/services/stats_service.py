@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import HTTPException
 
 from app import db
-from app.services.course_loader import registry
+from app.services.course_loader import TYPE_ORDER, registry
 from app.services.quiz_engine import TYPE_LABELS, _build_question_item
 
 
@@ -282,6 +282,18 @@ def get_course_summary(course_id: str) -> dict:
     ]
     kp_list.sort(key=lambda x: (-x["wrong_count"], -x["question_count"], x["name"]))
 
+    type_rank = {t: i for i, t in enumerate(TYPE_ORDER)}
+    packs = [
+        p.metadata()
+        for p in sorted(
+            course.question_packs.values(),
+            key=lambda p: (
+                type_rank.get(p.primary_type or p.type_folder, len(TYPE_ORDER)),
+                p.rel_path,
+            ),
+        )
+    ]
+
     return {
         "course": {
             **course.metadata,
@@ -294,6 +306,7 @@ def get_course_summary(course_id: str) -> dict:
         "total_questions": len(course.questions),
         "type_counts": type_counts,
         "type_labels": TYPE_LABELS,
+        "packs": packs,
         "modules": [{"name": name, "count": cnt} for name, cnt in module_counts.items()],
         "knowledge_points": kp_list,
         "material_count": len(course.materials),

@@ -1,5 +1,13 @@
 {
+  "pack_id": "os_calculation_core",
+  "title": "调度与内存综合计算",
   "type": "calculation",
+  "focus": "周转时间、银行家算法、页表地址变换、页面置换与磁盘调度计算",
+  "difficulty": "hard",
+  "tags": [
+    "综合计算",
+    "真题风格"
+  ],
   "questions": [
     {
       "type": "calculation",

@@ -1,5 +1,13 @@
 {
+  "pack_id": "os_single_choice_core",
+  "title": "核心单选综合题单",
   "type": "single_choice",
+  "focus": "覆盖进程调度、同步死锁、内存虚拟存储、文件系统与 I/O 全章高频单选",
+  "difficulty": "medium",
+  "tags": [
+    "全章覆盖",
+    "高频考点"
+  ],
   "questions": [
     {
       "type": "single_choice",

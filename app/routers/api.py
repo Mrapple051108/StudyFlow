@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app import config, db
-from app.services import knowledge_index, quiz_engine, stats_service
+from app.services import course_sync, knowledge_index, quiz_engine, stats_service
 from app.services.course_loader import registry
 
 router = APIRouter(prefix="/api")
@@ -22,6 +22,7 @@ class CreateSessionIn(BaseModel):
     type_quotas: dict[str, int] = Field(default_factory=dict)
     allowed_types: list[str] = Field(default_factory=list)
     modules: list[str] = Field(default_factory=list)
+    pack_ids: list[str] = Field(default_factory=list)
     strategy: str = "all_random"
     shuffle_options: bool = True
     source_session_id: str | None = None
@@ -46,6 +47,26 @@ class DailyGoalIn(BaseModel):
 
 class RefreshQuestIn(BaseModel):
     scope: str = Field(pattern="^(daily|weekly)$")
+
+
+class SyncConfigIn(BaseModel):
+    repo: str | None = None
+    branch: str | None = None
+    mirror_prefix: str | None = None
+    proxy_url: str | None = None
+    use_system_proxy: bool | None = None
+    token: str | None = None
+    clear_token: bool = False
+
+
+class SyncSelectionItem(BaseModel):
+    course_id: str
+    files: list[str] = Field(default_factory=list)
+
+
+class SyncApplyIn(BaseModel):
+    selections: list[SyncSelectionItem] = Field(default_factory=list)
+    create_backup: bool = True
 
 
 @router.get("/system/info")
@@ -219,6 +240,7 @@ def create_quiz_session(body: CreateSessionIn):
         type_quotas=body.type_quotas,
         allowed_types=body.allowed_types,
         modules=body.modules,
+        pack_ids=body.pack_ids,
         strategy=body.strategy,
         shuffle_options=body.shuffle_options,
         source_session_id=body.source_session_id,
@@ -290,3 +312,31 @@ def update_daily_goal(body: DailyGoalIn):
 @router.post("/achievements/refresh")
 def refresh_achievements(body: RefreshQuestIn):
     return stats_service.refresh_quest_rotation(body.scope)
+
+
+@router.get("/sync/config")
+def get_sync_config_api():
+    return course_sync.get_sync_config(include_secret=False)
+
+
+@router.put("/sync/config")
+def update_sync_config_api(body: SyncConfigIn):
+    return course_sync.save_sync_config(body.model_dump())
+
+
+@router.get("/sync/local")
+def get_sync_local_api():
+    return course_sync.get_local_sync_overview()
+
+
+@router.post("/sync/check")
+def check_sync_api():
+    return course_sync.check_remote_courses()
+
+
+@router.post("/sync/apply")
+def apply_sync_api(body: SyncApplyIn):
+    return course_sync.apply_course_sync(
+        selections=[item.model_dump() for item in body.selections],
+        create_backup=body.create_backup,
+    )

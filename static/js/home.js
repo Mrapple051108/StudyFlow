@@ -24,6 +24,22 @@ import { renderMarkdownToElement } from './markdown.js';
 const PRESET_COUNTS = [5, 10, 15, 20];
 const DAILY_GOAL_OPTIONS = [10, 20, 30, 50];
 
+const DIFFICULTY_META = {
+  easy: { label: '偏基础', cls: 'is-easy' },
+  medium: { label: '中等', cls: 'is-medium' },
+  hard: { label: '进阶', cls: 'is-hard' },
+  mixed: { label: '综合', cls: 'is-mixed' },
+};
+
+const PACK_TYPE_ORDER = [
+  'single_choice',
+  'multiple_choice',
+  'short_answer',
+  'calculation',
+  'coding',
+  'mixed',
+];
+
 let recordsChartInstances = [];
 let recordsThemeObserver = null;
 let activeAchievementTab = 'daily';
@@ -51,6 +67,7 @@ const customState = {
   enabledTypes: new Set(),
   quotas: {},
   selectedModules: new Set(),
+  selectedPacks: new Set(),
   strategy: 'random',
   advancedOpen: false,
 };
@@ -58,12 +75,20 @@ const customState = {
 function syncCustomDefaults(summary) {
   if (!summary) return;
   const cid = summary.course?.id;
-  if (customState.courseId === cid) return;
+  if (customState.courseId === cid) {
+    // Prune any stale pack IDs if the summary packs changed after reload/sync
+    const validIds = new Set((summary.packs || []).map((p) => p.pack_id));
+    for (const pid of Array.from(customState.selectedPacks)) {
+      if (!validIds.has(pid)) customState.selectedPacks.delete(pid);
+    }
+    return;
+  }
 
   customState.courseId = cid;
   customState.enabledTypes = new Set();
   customState.quotas = {};
   customState.selectedModules = new Set();
+  customState.selectedPacks = new Set();
 
   const counts = summary.type_counts || {};
   const types = Object.keys(counts).filter((t) => counts[t] > 0);
@@ -238,8 +263,117 @@ function renderMotivationBannerHtml(overview) {
   `;
 }
 
+function computeEffectiveTypeCounts(summary) {
+  const baseCounts = summary?.type_counts || {};
+  const packs = Array.isArray(summary?.packs) ? summary.packs : [];
+  if (customState.selectedPacks.size === 0 || packs.length === 0) {
+    return baseCounts;
+  }
+
+  const summed = {};
+  for (const pack of packs) {
+    if (!customState.selectedPacks.has(pack.pack_id)) continue;
+    const pCounts = pack.type_counts || {};
+    for (const [t, n] of Object.entries(pCounts)) {
+      const val = Number(n) || 0;
+      if (val > 0) summed[t] = (summed[t] || 0) + val;
+    }
+  }
+
+  // Clamp against total unique questions per type in course summary
+  const clamped = {};
+  for (const [t, total] of Object.entries(summed)) {
+    const cap = Number(baseCounts[t]) || 0;
+    clamped[t] = cap > 0 ? Math.min(total, cap) : total;
+  }
+  return clamped;
+}
+
+function buildPackPickerHtml(summary, typeLabels) {
+  const packs = Array.isArray(summary?.packs) ? summary.packs : [];
+  if (packs.length === 0) return '';
+
+  const selectedCount = customState.selectedPacks.size;
+  const allLabels = { ...typeLabels, mixed: '综合题单' };
+
+  const grouped = new Map();
+  for (const pack of packs) {
+    const key = pack.primary_type || pack.type_folder || 'mixed';
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(pack);
+  }
+
+  const orderedKeys = [
+    ...PACK_TYPE_ORDER.filter((k) => grouped.has(k)),
+    ...Array.from(grouped.keys()).filter((k) => !PACK_TYPE_ORDER.includes(k)),
+  ];
+
+  const groupsHtml = orderedKeys.map((typeKey) => {
+    const groupPacks = grouped.get(typeKey) || [];
+    const groupLabel = allLabels[typeKey] || typeKey;
+    const chipsHtml = groupPacks.map((pack) => {
+      const isSelected = customState.selectedPacks.has(pack.pack_id);
+      const diff = DIFFICULTY_META[String(pack.difficulty || '').toLowerCase()];
+      const qCount = Number(pack.question_count) || 0;
+      return `
+        <label class="pack-select-chip ${isSelected ? 'is-selected' : ''}" data-pack-card="${escapeHtml(pack.pack_id)}">
+          <input
+            type="checkbox"
+            class="pack-select-checkbox"
+            data-pack-toggle="${escapeHtml(pack.pack_id)}"
+            data-pack-primary-type="${escapeHtml(pack.primary_type || pack.type_folder || '')}"
+            ${isSelected ? 'checked' : ''}
+          />
+          <div class="pack-chip-body">
+            <div class="pack-chip-top">
+              <span class="pack-chip-title">${escapeHtml(pack.title || pack.pack_id)}</span>
+              <span class="pack-count-pill">${qCount} 题</span>
+              ${diff ? `<span class="pack-diff-badge ${diff.cls}">${escapeHtml(diff.label)}</span>` : ''}
+            </div>
+            ${pack.focus ? `<div class="pack-chip-focus" title="${escapeHtml(pack.focus)}">${escapeHtml(pack.focus)}</div>` : ''}
+          </div>
+        </label>
+      `;
+    }).join('');
+
+    return `
+      <div class="pack-group">
+        <div class="pack-group-label">
+          <span>${escapeHtml(groupLabel)}</span>
+          <span class="pack-group-count">${groupPacks.length} 份</span>
+        </div>
+        <div class="pack-chip-grid">
+          ${chipsHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="pack-picker-section" id="pack-picker-section">
+      <div class="pack-picker-header">
+        <div class="pack-picker-title-row">
+          <span class="pack-picker-title">题单范围</span>
+          <span class="badge ${selectedCount > 0 ? 'badge-accent' : ''}" id="pack-scope-badge">
+            ${selectedCount === 0
+              ? `全部题单 (${packs.length} 份)`
+              : `已选 ${selectedCount} / ${packs.length} 份题单`}
+          </span>
+        </div>
+        ${selectedCount > 0
+          ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-reset-packs" style="min-height:30px;padding:0 10px;font-size:0.78rem">恢复全部题单</button>`
+          : '<span class="text-sm text-muted" style="font-size:0.76rem">不勾选则默认从全部题单抽题</span>'}
+      </div>
+      <div class="pack-groups-wrap">
+        ${groupsHtml}
+      </div>
+    </div>
+  `;
+}
+
 function paintHome(containerEl, course, summary, activeSession, overview, navigate) {
   const counts = summary.type_counts || {};
+  const effectiveCounts = computeEffectiveTypeCounts(summary);
   const typeLabels = { ...TYPE_LABELS, ...(summary.type_labels || {}) };
   const choicePoolCount = (counts.single_choice || 0) + (counts.multiple_choice || 0);
   const randomPoolCount = customState.randomScope === 'choice_only'
@@ -255,7 +389,8 @@ function paintHome(containerEl, course, summary, activeSession, overview, naviga
     if (!availableTypes.includes(t) && counts[t] > 0) availableTypes.push(t);
   });
 
-  const totalSelected = computeCustomTotal(counts);
+  const packPickerHtml = buildPackPickerHtml(summary, typeLabels);
+  const totalSelected = computeCustomTotal(effectiveCounts);
   const accuracyText = course.attempted_count > 0
     ? `${Math.round(course.accuracy_rate || 0)}%`
     : '--';
@@ -291,7 +426,7 @@ function paintHome(containerEl, course, summary, activeSession, overview, naviga
 
   const typeRowsHtml = availableTypes.length > 0
     ? availableTypes.map((typeKey) => {
-        const stock = counts[typeKey] || 0;
+        const stock = effectiveCounts[typeKey] || 0;
         const hasStock = stock > 0;
         const enabled = hasStock && customState.enabledTypes.has(typeKey);
         const val = hasStock
@@ -306,14 +441,18 @@ function paintHome(containerEl, course, summary, activeSession, overview, naviga
               .join('')
           : '';
 
+        const stockText = customState.selectedPacks.size > 0
+          ? `所选题单 ${stock} 题`
+          : `库存 ${stock} 题`;
+
         return `
-          <div class="type-quota-row ${enabled ? 'is-enabled' : ''}" data-type-row="${typeKey}" ${hasStock ? '' : 'style="opacity:0.55"'}>
+          <div class="type-quota-row ${enabled ? 'is-enabled' : ''}" data-type-row="${typeKey}" ${hasStock ? '' : 'style="opacity:0.5"'}>
             <div class="type-quota-top">
               <label class="checkbox-label">
                 <input type="checkbox" data-type-toggle="${typeKey}" ${enabled ? 'checked' : ''} ${hasStock ? '' : 'disabled'} />
                 <span>${escapeHtml(typeLabels[typeKey] || typeKey)}</span>
               </label>
-              <span class="type-stock-hint">库存 ${stock} 题</span>
+              <span class="type-stock-hint">${stockText}</span>
             </div>
             ${enabled ? `
               <div class="type-quota-controls">
@@ -462,6 +601,8 @@ function paintHome(containerEl, course, summary, activeSession, overview, naviga
             <span class="badge badge-accent" id="custom-total-badge">已选 ${totalSelected} 题</span>
           </div>
 
+          ${packPickerHtml}
+
           <div class="type-quota-list" id="type-quota-list">
             ${typeRowsHtml}
           </div>
@@ -525,6 +666,7 @@ function computeCustomTotal(counts) {
 
 function bindHomeEvents(containerEl, course, summary, activeSession, overview, navigate) {
   const counts = summary.type_counts || {};
+  const effectiveCounts = computeEffectiveTypeCounts(summary);
 
   // Resume / Discard
   containerEl.querySelector('#btn-resume-session')?.addEventListener('click', () => {
@@ -606,6 +748,35 @@ function bindHomeEvents(containerEl, course, summary, activeSession, overview, n
   containerEl.querySelector('#btn-goto-reader')?.addEventListener('click', () => navigate('#/reader'));
   containerEl.querySelector('#btn-goto-records')?.addEventListener('click', () => navigate('#/records'));
 
+  // Custom Practice: Pack Selection
+  containerEl.querySelectorAll('[data-pack-toggle]').forEach((chk) => {
+    chk.addEventListener('change', () => {
+      const pid = chk.dataset.packToggle;
+      const pType = chk.dataset.packPrimaryType;
+      if (chk.checked) {
+        customState.selectedPacks.add(pid);
+        if (pType && pType !== 'mixed' && !customState.enabledTypes.has(pType)) {
+          customState.enabledTypes.add(pType);
+        } else if (pType === 'mixed') {
+          const packObj = (summary.packs || []).find((p) => p.pack_id === pid);
+          Object.keys(packObj?.type_counts || {}).forEach((t) => {
+            if ((packObj.type_counts[t] || 0) > 0 && !customState.enabledTypes.has(t)) {
+              customState.enabledTypes.add(t);
+            }
+          });
+        }
+      } else {
+        customState.selectedPacks.delete(pid);
+      }
+      paintHome(containerEl, course, summary, activeSession, overview, navigate);
+    });
+  });
+
+  containerEl.querySelector('#btn-reset-packs')?.addEventListener('click', () => {
+    customState.selectedPacks.clear();
+    paintHome(containerEl, course, summary, activeSession, overview, navigate);
+  });
+
   // Custom Practice: Type Toggle
   containerEl.querySelectorAll('[data-type-toggle]').forEach((chk) => {
     chk.addEventListener('change', () => {
@@ -620,7 +791,7 @@ function bindHomeEvents(containerEl, course, summary, activeSession, overview, n
   });
 
   function updateQuotaValue(typeKey, nextVal) {
-    const stock = counts[typeKey] || 1;
+    const stock = effectiveCounts[typeKey] || 1;
     const clamped = Math.max(1, Math.min(stock, Number(nextVal) || 1));
     customState.quotas[typeKey] = clamped;
 
@@ -633,7 +804,7 @@ function bindHomeEvents(containerEl, course, summary, activeSession, overview, n
       b.classList.toggle('is-selected', Number(b.dataset.val) === clamped);
     });
 
-    const total = computeCustomTotal(counts);
+    const total = computeCustomTotal(effectiveCounts);
     const badge = containerEl.querySelector('#custom-total-badge');
     const num = containerEl.querySelector('#custom-total-num');
     const startBtn = containerEl.querySelector('#btn-start-custom');
@@ -710,7 +881,7 @@ function bindHomeEvents(containerEl, course, summary, activeSession, overview, n
     const type_quotas = {};
     let total_count = 0;
     customState.enabledTypes.forEach((t) => {
-      const stock = counts[t] || 0;
+      const stock = effectiveCounts[t] || 0;
       if (stock > 0) {
         const q = Math.max(1, Math.min(stock, customState.quotas[t] || 1));
         type_quotas[t] = q;
@@ -731,6 +902,7 @@ function bindHomeEvents(containerEl, course, summary, activeSession, overview, n
         total_count,
         type_quotas,
         modules: Array.from(customState.selectedModules),
+        pack_ids: Array.from(customState.selectedPacks),
         strategy: customState.strategy,
         shuffle_options: getShuffleOptions(),
       });

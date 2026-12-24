@@ -16,8 +16,8 @@ import socket
 import sys
 
 from app import config, db
-from app.services import quiz_engine, stats_service
-from app.services.course_loader import _read_json, registry
+from app.services import course_sync, quiz_engine, stats_service
+from app.services.course_loader import KNOWN_TYPE_FOLDERS, TYPE_ORDER, _read_json, registry
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -176,6 +176,17 @@ def cmd_status(args: argparse.Namespace) -> int:
         }
     )
 
+    q_packs = [
+        p.metadata()
+        for p in sorted(
+            course.question_packs.values(),
+            key=lambda p: (
+                TYPE_ORDER.index(p.primary_type) if p.primary_type in TYPE_ORDER else len(TYPE_ORDER),
+                p.rel_path,
+            ),
+        )
+    ]
+
     payload = {
         "course_id": course.id,
         "name": course.metadata["name"],
@@ -186,6 +197,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "total_unique_questions": len(course.questions),
         "type_counts": summary["type_counts"],
         "modules": summary["modules"],
+        "question_packs": q_packs,
         "question_files": q_files,
         "material_files": mat_files,
         "unmapped_knowledge_points": unmapped_kps,
@@ -204,6 +216,12 @@ def cmd_status(args: argparse.Namespace) -> int:
     print("章节模块 :")
     for m in payload["modules"]:
         print(f"  - {m['name']}: {m['count']} 题")
+    print(f"题单清单 ({len(q_packs)}):")
+    for pk in q_packs:
+        print(
+            f"  - [{pk['pack_id']}] {pk['title']} | {pk['type_folder'] or 'flat'} | "
+            f"{pk['difficulty']} | {pk['question_count']} 题 | {pk['focus']}"
+        )
     print("题库文件 :")
     for qf in q_files:
         print(f"  - {qf['file']} ({qf['raw_count']} 条)")
@@ -275,17 +293,23 @@ def cmd_validate(args: argparse.Namespace) -> int:
                     except Exception as exc:
                         errors.append(f"[{cid}] {qp.name} JSON 解析失败: {exc}")
                         continue
-                    rows = raw.get("questions") if isinstance(raw, dict) else raw
+                    is_dict = isinstance(raw, dict)
+                    rows = raw.get("questions") if is_dict else raw
                     if not isinstance(rows, list):
                         errors.append(f"[{cid}] {qp.name} 缺少 questions 数组")
                         continue
+                    rel_parts = qp.relative_to(folder).parts
+                    type_folder = rel_parts[1] if len(rel_parts) >= 3 else ""
+                    default_type = str(raw.get("type") or "").strip().lower() if is_dict else ""
+                    if not default_type and type_folder in KNOWN_TYPE_FOLDERS:
+                        default_type = type_folder
                     for idx, q in enumerate(rows, 1):
                         checked_questions += 1
                         loc = f"[{cid}] {qp.name}#{idx}"
                         if not isinstance(q, dict):
                             errors.append(f"{loc} 不是对象")
                             continue
-                        qt = str(q.get("type") or "").strip().lower()
+                        qt = str(q.get("type") or default_type).strip().lower()
                         if qt not in valid_types:
                             errors.append(f"{loc} 不支持的题型 '{qt}'")
                         if not str(q.get("stem") or "").strip():
@@ -344,7 +368,8 @@ def cmd_schema(args: argparse.Namespace) -> int:
             "course_metadata": "courses/<course_id>/course.json",
             "knowledge_map": "courses/<course_id>/knowledge_map.json (optional)",
             "materials": "courses/<course_id>/materials/*.md",
-            "questions": "courses/<course_id>/questions/*.json",
+            "questions": "courses/<course_id>/questions/<type_folder>/<pack>.json",
+            "type_folders": list(TYPE_ORDER),
         },
         "course_json_example": {
             "id": "computer_network",
@@ -357,11 +382,23 @@ def cmd_schema(args: argparse.Namespace) -> int:
             "tags": ["408核心", "期末复习"],
         },
         "question_types": quiz_engine.TYPE_LABELS,
+        "pack_metadata_fields": {
+            "pack_id": "稳定唯一题单 ID（可选，未填时由相对路径自动生成）",
+            "title": "题单展示名称（可选，未填时取文件名）",
+            "type": "题单默认题型（可选，位于 <type_folder>/ 下时自动继承目录名）",
+            "focus": "题单定位与考点覆盖说明",
+            "difficulty": "难度等级：easy / medium / hard",
+            "tags": "标签字符串数组，如 [\"高频考点\", \"真题风格\"]",
+        },
         "question_file_example": {
+            "pack_id": "cn_single_choice_transport",
+            "title": "传输层基础单选",
             "type": "single_choice",
+            "focus": "TCP/UDP 连接管理、拥塞控制与流量控制高频单选",
+            "difficulty": "medium",
+            "tags": ["传输层", "高频考点"],
             "questions": [
                 {
-                    "type": "single_choice",
                     "module": "传输层",
                     "difficulty": "easy",
                     "stem": "TCP 协议建立连接需要经过几次握手？",
@@ -418,7 +455,8 @@ def cmd_init_course(args: argparse.Namespace) -> int:
         return 1
 
     (folder / "materials").mkdir(parents=True, exist_ok=True)
-    (folder / "questions").mkdir(parents=True, exist_ok=True)
+    for tf in TYPE_ORDER:
+        (folder / "questions" / tf).mkdir(parents=True, exist_ok=True)
 
     meta = {
         "id": cid,
@@ -440,9 +478,18 @@ def cmd_init_course(args: argparse.Namespace) -> int:
     if not md_path.exists():
         md_path.write_text(f"# {args.name} 复习知识点\n\n## 一、核心概念\n\n在此编写课程讲义（支持 Markdown 表格、KaTeX 公式与代码块）。\n", encoding="utf-8")
 
-    q_path = folder / "questions" / "choice_bank.json"
+    q_path = folder / "questions" / "single_choice" / "01_基础单选题单.json"
     if not q_path.exists():
-        q_path.write_text(json.dumps({"type": "single_choice", "questions": []}, ensure_ascii=False, indent=2), encoding="utf-8")
+        pack_scaffold = {
+            "pack_id": f"{cid}_single_choice_basic",
+            "title": "基础单选题单",
+            "type": "single_choice",
+            "focus": f"{args.name} 核心概念与高频基础单选",
+            "difficulty": "medium",
+            "tags": ["基础单选"],
+            "questions": [],
+        }
+        q_path.write_text(json.dumps(pack_scaffold, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     result = {
         "status": "created",
@@ -515,6 +562,45 @@ def cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_manifest(args: argparse.Namespace) -> int:
+    target = course_sync.write_manifest_file()
+    data = json.loads(target.read_text(encoding="utf-8"))
+    courses = data.get("courses") or []
+    total_files = sum(len(c.get("files") or {}) for c in courses)
+    payload = {
+        "status": "ok",
+        "output_path": str(target),
+        "schema_version": data.get("schema_version", 1),
+        "generated_at": data.get("generated_at", ""),
+        "course_count": len(courses),
+        "total_files": total_files,
+        "courses": [
+            {
+                "id": c["id"],
+                "name": c["name"],
+                "course_hash": c["course_hash"],
+                "file_count": len(c.get("files") or {}),
+                "question_count": c.get("question_count", 0),
+                "material_count": c.get("material_count", 0),
+            }
+            for c in courses
+        ],
+    }
+    if args.json:
+        _print_json(payload)
+        return 0
+
+    print("=== StudyFlow 课程清单生成完成 ===")
+    print(f"输出文件 : {payload['output_path']}")
+    print(f"课程统计 : {payload['course_count']} 门课程 / {payload['total_files']} 个文件")
+    for c in payload["courses"]:
+        print(
+            f"  - [{c['id']}] {c['name']} | hash={c['course_hash']} | "
+            f"文件:{c['file_count']} 题:{c['question_count']} 资料:{c['material_count']}"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="studyflow",
@@ -558,6 +644,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_stats = sub.add_parser("stats", help="查看打卡连胜、今日目标与各课程刷题统计")
     p_stats.add_argument("--json", action="store_true", help="输出结构化 JSON")
     p_stats.set_defaults(func=cmd_stats)
+
+    p_manifest = sub.add_parser("build-manifest", help="扫描 courses/ 并生成 courses/manifest.json 同步清单")
+    p_manifest.add_argument("--json", action="store_true", help="输出结构化 JSON")
+    p_manifest.set_defaults(func=cmd_build_manifest)
 
     return parser
 

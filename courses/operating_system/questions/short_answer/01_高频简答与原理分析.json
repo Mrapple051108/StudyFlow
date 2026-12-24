@@ -1,5 +1,13 @@
 {
+  "pack_id": "os_short_answer_core",
+  "title": "高频简答与原理分析",
   "type": "short_answer",
+  "focus": "核心机制对比、原理推导与要点踩分简答",
+  "difficulty": "medium",
+  "tags": [
+    "原理简答",
+    "踩分要点"
+  ],
   "questions": [
     {
       "type": "short_answer",

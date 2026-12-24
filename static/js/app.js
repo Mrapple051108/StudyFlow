@@ -16,6 +16,7 @@ import { renderHomeView, renderRecordsView } from './home.js';
 import { renderQuizView, cleanupQuiz } from './quiz.js';
 import { renderReportView, cleanupReport } from './report.js';
 import { renderReaderView, cleanupReader } from './reader.js';
+import { openCourseSyncModal } from './sync_modal.js';
 
 const appMain = document.getElementById('app-main');
 
@@ -243,6 +244,25 @@ async function bootstrap() {
   document.getElementById('btn-theme-toggle')?.addEventListener('click', toggleTheme);
   document.getElementById('btn-course-switcher')?.addEventListener('click', openCourseSwitcherModal);
   document.getElementById('btn-lan-qr')?.addEventListener('click', openLanQrModal);
+  document.getElementById('btn-course-sync')?.addEventListener('click', () => {
+    openCourseSyncModal({
+      onSynced: async () => {
+        const coursesRes = await api.getCourses();
+        state.courses = coursesRes?.courses || [];
+        state.knowledgeTermsByCourse.clear();
+
+        const savedId = getSavedCourseId();
+        const matched = state.courses.find((c) => c.id === savedId) || state.courses[0] || null;
+        setCurrentCourseId(matched ? matched.id : null);
+        updateTopbarCoursePill();
+
+        const { head } = parseHashRoute();
+        if (head !== 'quiz') {
+          await handleRoute();
+        }
+      },
+    });
+  });
   document.getElementById('btn-reload')?.addEventListener('click', handleReloadSystem);
 
   try {
