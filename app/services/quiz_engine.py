@@ -442,7 +442,7 @@ def submit_answer(
         is_full_correct = 1 if is_correct >= 1.0 else 0
         is_wrong = 1 if is_correct < 1.0 else 0
         if cur_stat:
-            new_mistake_flag = 1 if is_wrong else cur_stat["in_mistake_book"]
+            new_mistake_flag = 1 if is_wrong else 0
             conn.execute(
                 """
                 UPDATE question_stats

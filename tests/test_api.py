@@ -333,17 +333,42 @@ def test_custom_quiz_lock_subjective_and_report(client: TestClient):
     hist = client.get("/api/courses/demo_os/history").json()["sessions"]
     assert any(h["session_id"] == sid and h["percentage"] == 50.0 and h["score"] == 1.5 for h in hist)
 
-    # Activity overview (GitHub heatmap, streak, achievements, multi-course)
+    # Activity overview (GitHub heatmap: level by sessions, accuracy_level by avg accuracy)
     ov = client.get("/api/stats/overview").json()
     assert ov["total_sessions"] == 1
     assert ov["total_answered"] == 3
     assert ov["current_streak"] >= 1
     assert ov["today_questions"] == 3
     assert len(ov["heatmap"]) >= 365
-    assert any(cell["date"] == ov["today_date"] and cell["level"] >= 1 for cell in ov["heatmap"])
+    today_cell = next(cell for cell in ov["heatmap"] if cell["date"] == ov["today_date"])
+    assert today_cell["sessions"] == 1
+    assert today_cell["level"] == 1  # 1 completed session -> level 1
+    assert today_cell["accuracy_level"] == 2  # 50% accuracy -> level 2 (50-69%)
     assert len(ov["recent_14_days"]) == 14
     assert len(ov["courses_overview"]) == 1
     assert any(a["id"] == "first_session" and a["unlocked"] is True for a in ov["achievements"])
+
+    # Mistake book graduation: currently 2 mistakes (wrong choice + partial calc).
+    # Drilling mistakes and answering 1 right should reduce mistake_count from 2 -> 1!
+    m_before = client.get("/api/courses/demo_os/mistakes").json()["mistakes"]
+    assert len(m_before) == 2
+    msess = client.post(
+        "/api/quiz/sessions",
+        json={"course_id": "demo_os", "mode": "mistakes", "total_count": 10, "shuffle_options": False},
+    ).json()
+    msid = msess["session_id"]
+    m_choice = next(q for q in msess["questions"] if q["type"] == "single_choice")
+    right_m_key = next(
+        o["key"] for o in m_choice["options"] if o["text"] in ("加快地址变换速度", "死锁避免")
+    )
+    ans_m = client.post(
+        f"/api/quiz/sessions/{msid}/answer",
+        json={"q_hash": m_choice["q_hash"], "user_answer": right_m_key},
+    )
+    assert ans_m.status_code == 200 and ans_m.json()["is_correct"] == 1.0
+    m_after = client.get("/api/courses/demo_os/mistakes").json()["mistakes"]
+    assert len(m_after) == 1
+    assert client.get("/api/courses/demo_os/summary").json()["mistake_count"] == 1
 
     # Update daily goal setting
     g_res = client.put("/api/settings/daily-goal", json={"daily_goal": 30})

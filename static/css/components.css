@@ -1713,6 +1713,60 @@
   gap: 10px;
 }
 
+.heatmap-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.heatmap-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  gap: 2px;
+}
+
+.heatmap-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.heatmap-mode-btn:hover:not(.is-active) {
+  color: var(--text-primary);
+}
+
+.heatmap-mode-btn.is-active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-hairline);
+}
+
+.heatmap-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.heatmap-mode-dot.is-green { background: var(--heat-3); }
+.heatmap-mode-dot.is-blue { background: var(--heat-blue-3); }
+
 .year-pills {
   display: flex;
   flex-wrap: wrap;
@@ -1812,7 +1866,7 @@
   border: 1px solid var(--heat-border);
   background: var(--heat-0);
   cursor: pointer;
-  transition: outline-color 80ms ease, transform 80ms ease;
+  transition: background-color 180ms ease, outline-color 80ms ease, transform 80ms ease;
 }
 
 .heatmap-cell.is-pad {
@@ -1841,6 +1895,22 @@
 .heatmap-cell[data-level="4"],
 .mini-heatmap-cell[data-level="4"],
 .legend-swatch[data-level="4"] { background: var(--heat-4); }
+
+/* Accuracy Blue Heatmap Palette (Records Page Toggle) */
+.heatmap-card.is-accuracy-mode .heatmap-cell[data-level="0"],
+.heatmap-card.is-accuracy-mode .legend-swatch[data-level="0"] { background: var(--heat-blue-0); }
+
+.heatmap-card.is-accuracy-mode .heatmap-cell[data-level="1"],
+.heatmap-card.is-accuracy-mode .legend-swatch[data-level="1"] { background: var(--heat-blue-1); }
+
+.heatmap-card.is-accuracy-mode .heatmap-cell[data-level="2"],
+.heatmap-card.is-accuracy-mode .legend-swatch[data-level="2"] { background: var(--heat-blue-2); }
+
+.heatmap-card.is-accuracy-mode .heatmap-cell[data-level="3"],
+.heatmap-card.is-accuracy-mode .legend-swatch[data-level="3"] { background: var(--heat-blue-3); }
+
+.heatmap-card.is-accuracy-mode .heatmap-cell[data-level="4"],
+.heatmap-card.is-accuracy-mode .legend-swatch[data-level="4"] { background: var(--heat-blue-4); }
 
 .heatmap-cell:not(.is-pad):hover,
 .heatmap-cell:not(.is-pad).is-active {

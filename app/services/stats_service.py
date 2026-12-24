@@ -309,8 +309,8 @@ def get_course_mistakes(course_id: str) -> list[dict]:
         rows = conn.execute(
             """
             SELECT * FROM question_stats
-            WHERE course_id = ? AND (in_mistake_book = 1 OR is_bookmarked = 1)
-            ORDER BY in_mistake_book DESC, wrong_count DESC, last_practiced_at DESC
+            WHERE course_id = ? AND in_mistake_book = 1
+            ORDER BY wrong_count DESC, last_practiced_at DESC
             """,
             (course_id,),
         ).fetchall()
@@ -451,14 +451,28 @@ def set_daily_goal(goal: int) -> int:
     return clamped
 
 
-def _heat_level(questions: int, sessions: int) -> int:
-    if questions <= 0 and sessions <= 0:
+def _heat_level(sessions: int, questions: int) -> int:
+    """Color depth driven by completed practice sessions count (0 / 1 / 2 / 3 / 4+)."""
+    if sessions <= 0 and questions <= 0:
         return 0
-    if questions <= 5:
+    if sessions <= 1:
         return 1
-    if questions <= 15:
+    if sessions == 2:
         return 2
-    if questions <= 29:
+    if sessions == 3:
+        return 3
+    return 4
+
+
+def _accuracy_level(accuracy: float, questions: int) -> int:
+    """Blue heatmap depth driven by daily average accuracy (<50% / 50-69% / 70-84% / 85%+)."""
+    if questions <= 0:
+        return 0
+    if accuracy < 50.0:
+        return 1
+    if accuracy < 70.0:
+        return 2
+    if accuracy < 85.0:
         return 3
     return 4
 
@@ -763,7 +777,8 @@ def get_activity_overview(year: int | None = None) -> dict:
                 "sessions": s_cnt,
                 "questions": q_cnt,
                 "accuracy": acc,
-                "level": _heat_level(q_cnt, s_cnt),
+                "level": _heat_level(s_cnt, q_cnt),
+                "accuracy_level": _accuracy_level(acc, q_cnt),
                 "courses": day_courses,
             }
         )

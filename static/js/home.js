@@ -29,6 +29,7 @@ let recordsThemeObserver = null;
 let activeAchievementTab = 'daily';
 const recordsUiState = {
   selectedYear: null,
+  heatmapMetric: 'sessions', // 'sessions' | 'accuracy'
 };
 
 function cleanupRecordsVisuals() {
@@ -157,7 +158,7 @@ function buildMiniHeatmapHtml(heatmap) {
 
   const cells = slice.map((d) => {
     const lvl = Math.max(0, Math.min(4, Number(d.level) || 0));
-    const title = `${d.date} · ${d.questions ?? 0} 题`;
+    const title = `${d.date} · ${d.sessions ?? 0} 次练习（${d.questions ?? 0} 题）`;
     return `<span class="mini-heatmap-cell" data-level="${lvl}" title="${escapeHtml(title)}"></span>`;
   }).join('');
 
@@ -832,7 +833,7 @@ function formatDayInspectorHtml(cell) {
   `;
 }
 
-function buildFullHeatmapHtml(heatmap, todayDate) {
+function buildFullHeatmapHtml(heatmap, todayDate, metric = 'sessions') {
   const days = Array.isArray(heatmap) ? heatmap : [];
   if (days.length === 0) {
     return {
@@ -866,10 +867,14 @@ function buildFullHeatmapHtml(heatmap, todayDate) {
   let defaultIndex = days.findIndex((d) => d.date === todayDate);
   if (defaultIndex < 0) defaultIndex = days.length - 1;
 
+  const isAcc = metric === 'accuracy';
   const cellsHtml = days.map((cell, idx) => {
-    const lvl = Math.max(0, Math.min(4, Number(cell.level) || 0));
+    const rawLvl = isAcc ? cell.accuracy_level : cell.level;
+    const lvl = Math.max(0, Math.min(4, Number(rawLvl) || 0));
     const isActive = idx === defaultIndex;
-    const label = `${cell.date}：${cell.questions ?? 0} 题`;
+    const label = isAcc
+      ? `${cell.date}：平均正确率 ${cell.questions > 0 ? `${Math.round(cell.accuracy ?? 0)}%` : '暂无记录'}`
+      : `${cell.date}：${cell.sessions ?? 0} 次练习（${cell.questions ?? 0} 题）`;
     return `<button type="button" class="heatmap-cell ${isActive ? 'is-active' : ''}" data-level="${lvl}" data-heat-idx="${idx}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"></button>`;
   }).join('');
 
@@ -1166,19 +1171,33 @@ function renderOverviewSectionsHtml(overview, currentCourseId) {
     ),
   ].join('');
 
+  const heatmapMetric = recordsUiState.heatmapMetric === 'accuracy' ? 'accuracy' : 'sessions';
+  const isAccMode = heatmapMetric === 'accuracy';
   const heatmapDays = Array.isArray(overview.heatmap) ? overview.heatmap : [];
-  const { html: heatmapGridHtml, defaultIndex } = buildFullHeatmapHtml(heatmapDays, overview.today_date);
+  const { html: heatmapGridHtml, defaultIndex } = buildFullHeatmapHtml(heatmapDays, overview.today_date, heatmapMetric);
   const initialInspectorCell = defaultIndex >= 0 ? heatmapDays[defaultIndex] : null;
   const periodLabel = selectedYear ? `${selectedYear} 年` : '近一年';
 
   const heatmapCardHtml = `
-    <section class="card stack-md">
+    <section class="card stack-md heatmap-card ${isAccMode ? 'is-accuracy-mode' : ''}" id="heatmap-card">
       <div class="heatmap-header">
         <div>
           <h2 class="card-title">刷题打卡热力图</h2>
-          <p class="card-subtitle">${periodLabel}共完成 <strong>${overview.period_questions ?? 0}</strong> 题 · <strong>${overview.period_sessions ?? 0}</strong> 次练习</p>
+          <p class="card-subtitle" id="heatmap-subtitle">${periodLabel}共完成 <strong>${overview.period_sessions ?? 0}</strong> 次练习 · <strong>${overview.period_questions ?? 0}</strong> 题 · ${isAccMode ? '按当日平均正确率着色' : '按当日练习次数着色'}</p>
         </div>
-        <div class="year-pills" role="group" aria-label="选择热力图年份">${yearPillsHtml}</div>
+        <div class="heatmap-controls">
+          <div class="heatmap-mode-switch" role="group" aria-label="切换热力图统计维度">
+            <button type="button" class="heatmap-mode-btn ${!isAccMode ? 'is-active' : ''}" data-heatmap-metric="sessions">
+              <span class="heatmap-mode-dot is-green"></span>
+              练习次数
+            </button>
+            <button type="button" class="heatmap-mode-btn ${isAccMode ? 'is-active' : ''}" data-heatmap-metric="accuracy">
+              <span class="heatmap-mode-dot is-blue"></span>
+              正确率
+            </button>
+          </div>
+          <div class="year-pills" role="group" aria-label="选择热力图年份">${yearPillsHtml}</div>
+        </div>
       </div>
 
       ${heatmapGridHtml}
@@ -1192,14 +1211,14 @@ function renderOverviewSectionsHtml(overview, currentCourseId) {
           <span>每日目标:</span>
           ${goalQuickButtons}
         </div>
-        <div class="heatmap-legend" aria-label="热力图图例">
-          <span>Less</span>
+        <div class="heatmap-legend" id="heatmap-legend" aria-label="热力图图例">
+          <span id="heatmap-legend-min">${isAccMode ? '低' : '少'}</span>
           <span class="legend-swatch" data-level="0"></span>
           <span class="legend-swatch" data-level="1"></span>
           <span class="legend-swatch" data-level="2"></span>
           <span class="legend-swatch" data-level="3"></span>
           <span class="legend-swatch" data-level="4"></span>
-          <span>More</span>
+          <span id="heatmap-legend-max">${isAccMode ? '高' : '多'}</span>
         </div>
       </div>
     </section>
@@ -1449,7 +1468,7 @@ function buildRecordsCharts(containerEl, overview, currentCourseId) {
 
 function paintRecords(containerEl, course, summary, sessions, mistakes, weakKps, overview, navigate) {
   cleanupRecordsVisuals();
-  const mistakeCount = mistakes.length || summary?.mistake_count || 0;
+  let mistakeCount = mistakes.length;
 
   const weakKpHtml = weakKps.length > 0
     ? weakKps.map((kp) => `
@@ -1524,7 +1543,7 @@ function paintRecords(containerEl, course, summary, sessions, mistakes, weakKps,
       <div class="card row-between" style="flex-wrap:wrap;gap:14px">
         <div>
           <h1 class="card-title" style="font-size:1.2rem">${escapeHtml(course.name)} · 错题与成长档案</h1>
-          <p class="card-subtitle">当前错题本共有 <strong>${mistakeCount}</strong> 道待巩固题目</p>
+          <p class="card-subtitle">当前错题本共有 <strong id="records-mistake-count-top">${mistakeCount}</strong> 道待巩固题目</p>
         </div>
         <button type="button" class="btn btn-primary" id="btn-drill-mistakes" ${mistakeCount === 0 ? 'disabled' : ''}>
           一键消灭错题
@@ -1548,9 +1567,9 @@ function paintRecords(containerEl, course, summary, sessions, mistakes, weakKps,
 
       <section class="card stack-md">
         <div class="row-between">
-          <h2 class="card-title">错题本明细 (${mistakeCount})</h2>
+          <h2 class="card-title">错题本明细 (<span id="records-mistake-count-list">${mistakeCount}</span>)</h2>
         </div>
-        <div class="stack-sm">${mistakesHtml}</div>
+        <div class="stack-sm" id="records-mistakes-list">${mistakesHtml}</div>
       </section>
     </div>
   `;
@@ -1595,6 +1614,47 @@ function paintRecords(containerEl, course, summary, sessions, mistakes, weakKps,
       if (btn) activateCell(btn);
     });
   }
+
+  // Heatmap Two-State Metric Toggle (练习次数 Green <-> 平均正确率 Blue)
+  const heatmapCardEl = containerEl.querySelector('#heatmap-card');
+  containerEl.querySelectorAll('[data-heatmap-metric]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextMetric = btn.dataset.heatmapMetric === 'accuracy' ? 'accuracy' : 'sessions';
+      if (nextMetric === recordsUiState.heatmapMetric) return;
+      recordsUiState.heatmapMetric = nextMetric;
+      const isAcc = nextMetric === 'accuracy';
+
+      containerEl.querySelectorAll('[data-heatmap-metric]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.heatmapMetric === nextMetric);
+      });
+      if (heatmapCardEl) {
+        heatmapCardEl.classList.toggle('is-accuracy-mode', isAcc);
+      }
+      if (gridEl && heatmapDays.length > 0) {
+        gridEl.querySelectorAll('.heatmap-cell[data-heat-idx]').forEach((cellBtn) => {
+          const idx = Number(cellBtn.dataset.heatIdx);
+          const cell = heatmapDays[idx];
+          if (!cell) return;
+          const lvl = Math.max(0, Math.min(4, Number(isAcc ? cell.accuracy_level : cell.level) || 0));
+          cellBtn.setAttribute('data-level', String(lvl));
+          const label = isAcc
+            ? `${cell.date}：平均正确率 ${cell.questions > 0 ? `${Math.round(cell.accuracy ?? 0)}%` : '暂无记录'}`
+            : `${cell.date}：${cell.sessions ?? 0} 次练习（${cell.questions ?? 0} 题）`;
+          cellBtn.setAttribute('aria-label', label);
+          cellBtn.setAttribute('title', label);
+        });
+      }
+      const subEl = containerEl.querySelector('#heatmap-subtitle');
+      if (subEl && overview) {
+        const pLabel = overview.selected_year ? `${overview.selected_year} 年` : '近一年';
+        subEl.innerHTML = `${pLabel}共完成 <strong>${overview.period_sessions ?? 0}</strong> 次练习 · <strong>${overview.period_questions ?? 0}</strong> 题 · ${isAcc ? '按当日平均正确率着色' : '按当日练习次数着色'}`;
+      }
+      const minEl = containerEl.querySelector('#heatmap-legend-min');
+      const maxEl = containerEl.querySelector('#heatmap-legend-max');
+      if (minEl) minEl.textContent = isAcc ? '低' : '少';
+      if (maxEl) maxEl.textContent = isAcc ? '高' : '多';
+    });
+  });
 
   // Heatmap Year Selector
   containerEl.querySelectorAll('[data-year-pick]').forEach((btn) => {
@@ -1702,6 +1762,17 @@ function paintRecords(containerEl, course, summary, sessions, mistakes, weakKps,
       try {
         await api.updateQuestionFlags(course.id, { q_hash: qHash, in_mistake_book: false });
         containerEl.querySelector(`[data-mistake-card="${CSS.escape(qHash)}"]`)?.remove();
+        mistakeCount = Math.max(0, mistakeCount - 1);
+        const topCnt = containerEl.querySelector('#records-mistake-count-top');
+        const listCnt = containerEl.querySelector('#records-mistake-count-list');
+        if (topCnt) topCnt.textContent = String(mistakeCount);
+        if (listCnt) listCnt.textContent = String(mistakeCount);
+        const drillBtn = containerEl.querySelector('#btn-drill-mistakes');
+        if (drillBtn && mistakeCount === 0) drillBtn.disabled = true;
+        if (mistakeCount === 0) {
+          const listWrap = containerEl.querySelector('#records-mistakes-list');
+          if (listWrap) listWrap.innerHTML = '<div class="empty-state" style="padding:28px 10px"><p>错题本空空如也，太棒了！</p></div>';
+        }
         showToast('已从错题本移除', 'success');
       } catch (err) {
         showToast(err.message || '操作失败', 'error');

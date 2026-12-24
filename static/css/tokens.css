@@ -41,12 +41,17 @@
   --kp-match-bg: rgba(245, 158, 11, 0.22);
   --kp-match-text: #92400E;
 
-  /* GitHub Contribution Heatmap */
+  /* GitHub Contribution Heatmap (Sessions = Green, Accuracy = Blue) */
   --heat-0: #EBEDF0;
   --heat-1: #9BE9A8;
   --heat-2: #40C463;
   --heat-3: #30A14E;
   --heat-4: #216E39;
+  --heat-blue-0: #EBEDF0;
+  --heat-blue-1: #BFDBFE;
+  --heat-blue-2: #60A5FA;
+  --heat-blue-3: #2563EB;
+  --heat-blue-4: #1D4ED8;
   --heat-border: rgba(27, 31, 35, 0.06);
 
   /* Typography */
@@ -99,12 +104,17 @@
   --kp-match-bg: rgba(245, 158, 11, 0.28);
   --kp-match-text: #FDE68A;
 
-  /* GitHub Contribution Heatmap */
+  /* GitHub Contribution Heatmap (Sessions = Green, Accuracy = Blue) */
   --heat-0: #161B22;
   --heat-1: #0E4429;
   --heat-2: #006D32;
   --heat-3: #26A641;
   --heat-4: #39D353;
+  --heat-blue-0: #161B22;
+  --heat-blue-1: #0C2D6B;
+  --heat-blue-2: #1D4ED8;
+  --heat-blue-3: #3B82F6;
+  --heat-blue-4: #60A5FA;
   --heat-border: rgba(255, 255, 255, 0.06);
 
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.36);
