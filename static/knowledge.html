@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F7F8FA" id="meta-theme-color" />
+  <title>知识点溯源 · StudyFlow</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('studyflow_theme');
+        var theme = saved === 'dark' || saved === 'light'
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0F1117' : '#F7F8FA');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="/static/vendor/hljs/github.min.css" id="hljs-theme-light" />
+  <link rel="stylesheet" href="/static/vendor/hljs/github-dark.min.css" id="hljs-theme-dark" disabled />
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/layout.css" />
+  <link rel="stylesheet" href="/static/css/components.css" />
+</head>
+<body>
+  <div class="app-shell knowledge-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <a href="/" class="brand-logo" aria-label="返回 StudyFlow">
+            <span class="brand-dot"></span>
+            <span class="brand-name">StudyFlow</span>
+          </a>
+          <span class="kp-page-badge">知识点溯源</span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="icon-btn" id="btn-theme-toggle" title="切换浅色/深色主题" aria-label="切换浅色/深色主题">
+            <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+            </svg>
+            <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-close-page">
+            关闭返回
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main" id="knowledge-main">
+      <div class="container-narrow">
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <p>正在检索课程资料中的知识点切片...</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/vendor/marked.min.js"></script>
+  <script src="/static/vendor/purify.min.js"></script>
+  <script src="/static/vendor/katex/katex.min.js"></script>
+  <script src="/static/vendor/hljs/highlight.min.js"></script>
+  <script type="module" src="/static/js/knowledge_page.js"></script>
+</body>
+</html>

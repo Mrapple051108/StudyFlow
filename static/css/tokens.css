@@ -1,0 +1,183 @@
+/* ==========================================================================
+   StudyFlow Design Tokens — Swiss / Linear / Apple-Editorial Flat System
+   ========================================================================== */
+
+:root {
+  /* Palette - Light Mode (Default) */
+  --bg-canvas: #F7F8FA;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F3F6;
+  --bg-hover: #EBEEF3;
+  --border-hairline: #E5E7EB;
+  --border-strong: #D1D5DB;
+
+  --text-primary: #111827;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+
+  /* Dynamic Course Accent */
+  --accent: #2563EB;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-soft-hover: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 32%, transparent);
+  --accent-contrast: #FFFFFF;
+
+  /* Semantic Feedback */
+  --color-correct: #10B981;
+  --color-correct-soft: color-mix(in srgb, #10B981 11%, transparent);
+  --color-correct-border: color-mix(in srgb, #10B981 36%, transparent);
+
+  --color-partial: #F59E0B;
+  --color-partial-soft: color-mix(in srgb, #F59E0B 12%, transparent);
+  --color-partial-border: color-mix(in srgb, #F59E0B 38%, transparent);
+
+  --color-wrong: #EF4444;
+  --color-wrong-soft: color-mix(in srgb, #EF4444 10%, transparent);
+  --color-wrong-border: color-mix(in srgb, #EF4444 36%, transparent);
+
+  /* Knowledge Highlight */
+  --kp-inline-bg: color-mix(in srgb, var(--accent) 9%, transparent);
+  --kp-inline-hover: color-mix(in srgb, var(--accent) 17%, transparent);
+  --kp-match-bg: rgba(245, 158, 11, 0.22);
+  --kp-match-text: #92400E;
+
+  /* GitHub Contribution Heatmap */
+  --heat-0: #EBEDF0;
+  --heat-1: #9BE9A8;
+  --heat-2: #40C463;
+  --heat-3: #30A14E;
+  --heat-4: #216E39;
+  --heat-border: rgba(27, 31, 35, 0.06);
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+  /* Radii & Spacing */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  --topbar-h: 56px;
+  --mobile-bar-h: 60px;
+
+  /* Motion */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-normal: 200ms;
+  --dur-slow: 280ms;
+
+  /* Flat Hairline Elevation (no heavy shadows) */
+  --shadow-popover: 0 4px 16px rgba(17, 24, 39, 0.06);
+  --backdrop-color: rgba(17, 24, 39, 0.36);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0F1117;
+  --bg-surface: #171A23;
+  --bg-subtle: #1F2430;
+  --bg-hover: #262C3B;
+  --border-hairline: #262B38;
+  --border-strong: #373E50;
+
+  --text-primary: #F3F4F6;
+  --text-secondary: #9CA3AF;
+  --text-muted: #6B7280;
+
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-soft-hover: color-mix(in srgb, var(--accent) 24%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 44%, transparent);
+
+  --color-correct-soft: color-mix(in srgb, #10B981 15%, transparent);
+  --color-partial-soft: color-mix(in srgb, #F59E0B 16%, transparent);
+  --color-wrong-soft: color-mix(in srgb, #EF4444 15%, transparent);
+
+  --kp-inline-bg: color-mix(in srgb, var(--accent) 16%, transparent);
+  --kp-inline-hover: color-mix(in srgb, var(--accent) 26%, transparent);
+  --kp-match-bg: rgba(245, 158, 11, 0.28);
+  --kp-match-text: #FDE68A;
+
+  /* GitHub Contribution Heatmap */
+  --heat-0: #161B22;
+  --heat-1: #0E4429;
+  --heat-2: #006D32;
+  --heat-3: #26A641;
+  --heat-4: #39D353;
+  --heat-border: rgba(255, 255, 255, 0.06);
+
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --backdrop-color: rgba(0, 0, 0, 0.62);
+}
+
+/* ==========================================================================
+   Keyframe Animations
+   ========================================================================== */
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardEnterForward {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cardEnterBack {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes gentleShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

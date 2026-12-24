@@ -1,0 +1,14 @@
+{
+  "id": "operating_system",
+  "name": "操作系统",
+  "short_name": "OS",
+  "description": "进程管理、线程与IPC、处理机调度、同步互斥与死锁、内存与虚拟存储、I/O与磁盘调度、文件管理",
+  "accent_color": "#2563EB",
+  "icon": "cpu",
+  "version": "1.0.0",
+  "tags": [
+    "计算机专业课",
+    "408核心",
+    "期末复习"
+  ]
+}
