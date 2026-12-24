@@ -7,6 +7,7 @@ on:
     paths:
       - "courses/**"
       - "!courses/manifest.json"
+      - ".github/workflows/update-manifest.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,8 +17,12 @@ jobs:
   build-manifest:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256 compatible)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf ./* .[!.]* ..?* 2>/dev/null || true
+          git clone --depth=1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -27,17 +32,38 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
 
-      - name: Generate courses/manifest.json
-        run: python cli.py build-manifest --json
+      - name: Validate courses and update manifest if content changed
+        run: |
+          python cli.py validate
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from app.services import course_sync
+
+          manifest_path = Path("courses/manifest.json")
+          old_courses = None
+          if manifest_path.is_file():
+              try:
+                  old_courses = json.loads(manifest_path.read_text(encoding="utf-8")).get("courses")
+              except Exception:
+                  old_courses = None
+
+          new_data = course_sync.build_manifest_data()
+          if old_courses == new_data.get("courses"):
+              print("courses/manifest.json content is already up to date.")
+          else:
+              course_sync.write_manifest_file()
+              print("Updated courses/manifest.json.")
+          PY
 
       - name: Commit and push manifest if changed
         run: |
           if git diff --quiet courses/manifest.json && [ -z "$(git ls-files --others --exclude-standard courses/manifest.json)" ]; then
-            echo "courses/manifest.json is up to date."
+            echo "No manifest changes to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add courses/manifest.json
           git commit -m "chore(courses): update manifest.json [skip ci]"
-          git push
+          git push origin main
