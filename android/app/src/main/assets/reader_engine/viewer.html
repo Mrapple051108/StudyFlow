@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://appassets.androidplatform.net/assets/reader_engine/vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="https://appassets.androidplatform.net/assets/reader_engine/vendor/hljs/github.min.css" id="hljs-light" />
+  <link rel="stylesheet" href="https://appassets.androidplatform.net/assets/reader_engine/vendor/hljs/github-dark.min.css" id="hljs-dark" disabled />
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --subtle: #F1F3F6;
+      --border: #E5E7EB;
+      --text: #111827;
+      --text-sec: #4B5563;
+      --accent: #2563EB;
+      --accent-soft: rgba(37, 99, 235, 0.11);
+      --match-bg: rgba(245, 158, 11, 0.28);
+      --match-text: #92400E;
+    }
+    [data-theme="dark"] {
+      --bg: #171A23;
+      --subtle: #1F2430;
+      --border: #262B38;
+      --text: #F3F4F6;
+      --text-sec: #9CA3AF;
+      --accent-soft: rgba(59, 130, 246, 0.18);
+      --match-bg: rgba(245, 158, 11, 0.32);
+      --match-text: #FDE68A;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans SC", "Roboto", sans-serif;
+      font-size: 15px; line-height: 1.72;
+      overflow-x: hidden; word-wrap: break-word; overflow-wrap: break-word;
+    }
+    #root { padding: 14px 16px 36px; max-width: 100%; }
+    body.compact #root { padding: 2px 0 4px; font-size: 14.5px; line-height: 1.65; }
+    h1, h2, h3, h4 {
+      margin: 1.25em 0 0.55em; line-height: 1.35; font-weight: 700; color: var(--text);
+      scroll-margin-top: 12px;
+      border-radius: 6px;
+      transition: background-color 420ms ease;
+    }
+    h1.sf-jump-flash, h2.sf-jump-flash, h3.sf-jump-flash, h4.sf-jump-flash {
+      background-color: var(--accent-soft);
+      padding: 2px 6px;
+    }
+    h1 { font-size: 1.35rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35em; }
+    h2 { font-size: 1.16rem; }
+    h3 { font-size: 1.03rem; }
+    h4 { font-size: 0.96rem; color: var(--text-sec); }
+    p { margin: 0.55em 0; }
+    ul, ol { padding-left: 1.4em; margin: 0.5em 0; }
+    li { margin: 0.28em 0; }
+    blockquote {
+      margin: 0.8em 0; padding: 8px 12px;
+      border-left: 3px solid var(--accent); background: var(--subtle);
+      border-radius: 0 8px 8px 0; color: var(--text-sec);
+    }
+    code {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.88em; background: var(--subtle); padding: 1px 5px; border-radius: 5px;
+    }
+    pre {
+      margin: 0.8em 0; padding: 12px; border-radius: 10px;
+      background: var(--subtle); border: 1px solid var(--border);
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+    }
+    pre code { background: transparent; padding: 0; font-size: 0.84rem; line-height: 1.55; }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0.8em 0; }
+    table { border-collapse: collapse; width: 100%; min-width: 320px; font-size: 0.88rem; }
+    th, td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
+    th { background: var(--subtle); font-weight: 600; }
+    .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; max-width: 100%; }
+    .katex { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+    hr { border: none; border-top: 1px solid var(--border); margin: 1.2em 0; }
+    mark.sf-hit {
+      background: var(--match-bg); color: var(--match-text);
+      padding: 0 2px; border-radius: 3px; font-weight: 600;
+    }
+    .kp-link {
+      display: inline; padding: 1px 5px; border-radius: 5px;
+      background: var(--accent-soft); color: var(--accent);
+      font-weight: 600; cursor: pointer;
+      text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px;
+    }
+    img { max-width: 100%; height: auto; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="https://appassets.androidplatform.net/assets/reader_engine/vendor/marked.min.js"></script>
+  <script src="https://appassets.androidplatform.net/assets/reader_engine/vendor/purify.min.js"></script>
+  <script src="https://appassets.androidplatform.net/assets/reader_engine/vendor/katex/katex.min.js"></script>
+  <script src="https://appassets.androidplatform.net/assets/reader_engine/vendor/hljs/highlight.min.js"></script>
+  <script>
+    (function () {
+      let headingIdx = 0;
+      let scrollTimer = null;
+
+      function applyTheme(dark, accent, bgHex) {
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        const lightCss = document.getElementById('hljs-light');
+        const darkCss = document.getElementById('hljs-dark');
+        if (lightCss && darkCss) {
+          lightCss.disabled = !!dark;
+          darkCss.disabled = !dark;
+        }
+        if (accent) document.documentElement.style.setProperty('--accent', accent);
+        if (bgHex) document.documentElement.style.setProperty('--bg', bgHex);
+      }
+
+      function escapeRegExp(str) {
+        return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function protectMathAndFixBold(md) {
+        const blocks = [];
+        const inlines = [];
+        const codeChunks = [];
+
+        // Protect fenced & inline code first so $, **, etc. inside code are untouched
+        let text = String(md || '').replace(/\r\n?/g, '\n');
+        text = text.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)/g, (m) => {
+          const i = codeChunks.push(m) - 1;
+          return `ZXCODECHUNK${i}XZ`;
+        });
+
+        text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+          const i = blocks.push(expr.trim()) - 1;
+          return `ZXMATHBLOCK${i}XZ`;
+        });
+        text = text.replace(/(?<!\\)\$([^\n$]+?)(?<!\\)\$/g, (_, expr) => {
+          const i = inlines.push(expr.trim()) - 1;
+          return `ZXMATHINLINE${i}XZ`;
+        });
+
+        // CommonMark CJK/punctuation/emoji bold flanking fix:
+        // Insert ZWS both outside AND inside ** so every **...** parses cleanly as <strong>
+        text = text.replace(/\*\*([^\n*]+?)\*\*/g, (m, inner) => {
+          if (!inner.trim()) return m;
+          return `\u200B**\u200B${inner.trim()}\u200B**\u200B`;
+        });
+
+        text = text.replace(/ZXCODECHUNK(\d+)XZ/g, (_, i) => codeChunks[Number(i)]);
+        return { text, blocks, inlines };
+      }
+
+      function restoreMath(html, blocks, inlines) {
+        html = html.replace(/ZXMATHBLOCK(\d+)XZ/g, (_, i) => {
+          try {
+            return katex.renderToString(blocks[Number(i)], { displayMode: true, throwOnError: false, strict: false });
+          } catch { return blocks[Number(i)]; }
+        });
+        html = html.replace(/ZXMATHINLINE(\d+)XZ/g, (_, i) => {
+          try {
+            return katex.renderToString(inlines[Number(i)], { displayMode: false, throwOnError: false, strict: false });
+          } catch { return inlines[Number(i)]; }
+        });
+        return html;
+      }
+
+      function highlightKnowledgeTerms(root, terms) {
+        if (!Array.isArray(terms) || terms.length === 0) return;
+        const compiled = [];
+        for (const t of terms) {
+          if (!t || !t.name) continue;
+          let rx = null;
+          if (t.regex) {
+            try { rx = new RegExp(t.regex, 'gi'); } catch { rx = null; }
+          }
+          if (!rx) {
+            const variants = [t.name, ...(Array.isArray(t.aliases) ? t.aliases : [])]
+              .filter((v) => v && String(v).trim().length >= 2)
+              .sort((a, b) => b.length - a.length)
+              .map(escapeRegExp);
+            if (variants.length === 0) continue;
+            try { rx = new RegExp(`(${variants.join('|')})`, 'gi'); } catch { continue; }
+          }
+          compiled.push({ name: t.name, kpHash: t.kp_hash || '', rx, weight: t.name.length });
+        }
+        if (compiled.length === 0) return;
+        compiled.sort((a, b) => b.weight - a.weight);
+
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        let node;
+        while ((node = walker.nextNode())) {
+          if (!node.nodeValue || !node.nodeValue.trim()) continue;
+          const p = node.parentElement;
+          if (!p || p.closest('a, code, pre, script, style, .katex, .kp-link')) continue;
+          textNodes.push(node);
+        }
+
+        for (const textNode of textNodes) {
+          const val = textNode.nodeValue;
+          const matches = [];
+          for (const item of compiled) {
+            item.rx.lastIndex = 0;
+            let m;
+            let guard = 0;
+            while ((m = item.rx.exec(val)) !== null && guard++ < 40) {
+              if (!m[0]) { item.rx.lastIndex++; continue; }
+              matches.push({ start: m.index, end: m.index + m[0].length, text: m[0], term: item });
+            }
+          }
+          if (matches.length === 0) continue;
+          matches.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+          const accepted = [];
+          let cursor = 0;
+          for (const m of matches) {
+            if (m.start >= cursor) {
+              accepted.push(m);
+              cursor = m.end;
+            }
+          }
+          if (accepted.length === 0) continue;
+
+          const frag = document.createDocumentFragment();
+          let pos = 0;
+          for (const m of accepted) {
+            if (m.start > pos) frag.appendChild(document.createTextNode(val.slice(pos, m.start)));
+            const a = document.createElement('a');
+            a.className = 'kp-link';
+            a.href = 'javascript:void(0)';
+            a.dataset.kpName = m.term.name;
+            a.dataset.kpHash = m.term.kpHash;
+            a.textContent = m.text;
+            a.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (window.AndroidBridge && window.AndroidBridge.onKnowledgeClick) {
+                window.AndroidBridge.onKnowledgeClick(m.term.name, m.term.kpHash);
+              }
+            });
+            frag.appendChild(a);
+            pos = m.end;
+          }
+          if (pos < val.length) frag.appendChild(document.createTextNode(val.slice(pos)));
+          textNode.parentNode.replaceChild(frag, textNode);
+        }
+      }
+
+      function renderMarkdown(markdown, options) {
+        const opts = options || {};
+        document.body.classList.toggle('compact', !!opts.compact);
+        if (opts.dark !== undefined || opts.accent || opts.bg) {
+          applyTheme(!!opts.dark, opts.accent, opts.bg);
+        }
+
+        headingIdx = 0;
+        const { text, blocks, inlines } = protectMathAndFixBold(markdown);
+        marked.setOptions({ gfm: true, breaks: true });
+        const rawHtml = marked.parse(text);
+        let safeHtml = DOMPurify.sanitize(rawHtml, { ADD_ATTR: ['data-kp-name', 'data-kp-hash'] });
+        // Strip temporary flanking ZWS so copy/search sees clean text
+        safeHtml = safeHtml.replace(/\u200B/g, '');
+        safeHtml = restoreMath(safeHtml, blocks, inlines);
+
+        const root = document.getElementById('root');
+        root.innerHTML = safeHtml;
+
+        // Assign deterministic heading IDs matching KnowledgeIndex (sec-0, sec-1, ...)
+        root.querySelectorAll('h1, h2, h3, h4').forEach((h) => {
+          h.id = `sec-${headingIdx++}`;
+        });
+
+        // Wrap tables for safe horizontal scroll
+        root.querySelectorAll('table').forEach((tbl) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'table-wrap';
+          tbl.parentNode.insertBefore(wrap, tbl);
+          wrap.appendChild(tbl);
+        });
+
+        // Syntax highlight code blocks
+        root.querySelectorAll('pre code').forEach((el) => {
+          try { hljs.highlightElement(el); } catch {}
+        });
+
+        // Optional clickable knowledge term highlights (for Quiz/Report explanations)
+        if (Array.isArray(opts.knowledgeTerms) && opts.knowledgeTerms.length > 0) {
+          highlightKnowledgeTerms(root, opts.knowledgeTerms);
+        }
+
+        // Optional regex highlight for search / knowledge matches
+        if (opts.highlightRegex) {
+          highlightPattern(opts.highlightRegex, !opts.jumpHeadingId);
+        }
+
+        if (opts.jumpHeadingId) {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => jumpToHeading(opts.jumpHeadingId));
+          });
+        } else if (typeof opts.scrollRatio === 'number' && opts.scrollRatio > 0.01) {
+          requestAnimationFrame(() => {
+            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            window.scrollTo(0, Math.round(maxScroll * opts.scrollRatio));
+          });
+        }
+
+        notifyHeight();
+      }
+
+      function highlightPattern(patternStr, scrollToFirst) {
+        clearHighlights();
+        if (!patternStr) return 0;
+        let rx;
+        try { rx = new RegExp(`(${patternStr})`, 'gi'); } catch { return 0; }
+        const root = document.getElementById('root');
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        let node;
+        while ((node = walker.nextNode())) {
+          const parent = node.parentElement;
+          if (!parent || parent.closest('pre, code, .katex, script, style, mark, .kp-link')) continue;
+          if (rx.test(node.nodeValue)) {
+            rx.lastIndex = 0;
+            nodes.push(node);
+          }
+        }
+        let hits = 0;
+        for (const textNode of nodes) {
+          const frag = document.createDocumentFragment();
+          let last = 0;
+          const val = textNode.nodeValue;
+          let m;
+          rx.lastIndex = 0;
+          while ((m = rx.exec(val)) !== null) {
+            if (!m[0]) break;
+            if (m.index > last) frag.appendChild(document.createTextNode(val.slice(last, m.index)));
+            const mark = document.createElement('mark');
+            mark.className = 'sf-hit';
+            mark.textContent = m[0];
+            frag.appendChild(mark);
+            hits++;
+            last = m.index + m[0].length;
+          }
+          if (last < val.length) frag.appendChild(document.createTextNode(val.slice(last)));
+          textNode.parentNode.replaceChild(frag, textNode);
+        }
+        if (scrollToFirst !== false) {
+          const first = root.querySelector('mark.sf-hit');
+          if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return hits;
+      }
+
+      function clearHighlights() {
+        document.querySelectorAll('mark.sf-hit').forEach((m) => {
+          m.replaceWith(document.createTextNode(m.textContent || ''));
+        });
+      }
+
+      function jumpToHeading(id) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          el.classList.add('sf-jump-flash');
+          setTimeout(() => el.classList.remove('sf-jump-flash'), 1600);
+        }
+      }
+
+      function notifyHeight() {
+        if (window.AndroidBridge && window.AndroidBridge.onContentHeight) {
+          requestAnimationFrame(() => {
+            const h = Math.ceil(document.documentElement.scrollHeight);
+            window.AndroidBridge.onContentHeight(h);
+          });
+        }
+      }
+
+      window.addEventListener('scroll', () => {
+        if (!window.AndroidBridge || !window.AndroidBridge.onScroll) return;
+        if (scrollTimer) clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          const ratio = Math.max(0, Math.min(1, window.scrollY / maxScroll));
+          let activeHeading = '';
+          const headings = document.querySelectorAll('#root h1, #root h2, #root h3, #root h4');
+          for (const h of headings) {
+            if (h.getBoundingClientRect().top <= 64) activeHeading = h.id;
+            else break;
+          }
+          window.AndroidBridge.onScroll(ratio, activeHeading);
+        }, 220);
+      }, { passive: true });
+
+      window.sfRender = renderMarkdown;
+      window.sfSetTheme = applyTheme;
+      window.sfJumpToHeading = jumpToHeading;
+      window.sfSearch = highlightPattern;
+      window.sfClearSearch = clearHighlights;
+    })();
+  </script>
+</body>
+</html>

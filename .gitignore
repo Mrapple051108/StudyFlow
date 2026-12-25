@@ -10,6 +10,19 @@ __pycache__/
 # IDE
 .idea/
 .vscode/
+*.iml
+
+# Android / Gradle build outputs
+.gradle/
+.kotlin/
+local.properties
+android/build/
+android/app/build/
+android/core/build/
+*.apk
+*.aab
+*.jks
+*.keystore
 
 # PyInstaller build outputs
 build/

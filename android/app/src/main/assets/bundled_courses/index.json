@@ -1,0 +1,21 @@
+{
+  "courses": [
+    "operating_system"
+  ],
+  "files": [
+    "operating_system/course.json",
+    "operating_system/knowledge_map.json",
+    "operating_system/materials/01_操作系统复习知识点.md",
+    "operating_system/materials/02_练习题精讲与专题复习.md",
+    "operating_system/questions/calculation/01_调度与内存综合计算.json",
+    "operating_system/questions/calculation/02_高频真题专项综合计算.json",
+    "operating_system/questions/coding/01_PV信号量与同步编程.json",
+    "operating_system/questions/coding/02_经典并发同步PV进阶题单.json",
+    "operating_system/questions/multiple_choice/01_核心多选强化题单.json",
+    "operating_system/questions/multiple_choice/02_易错综合与进阶多选题单.json",
+    "operating_system/questions/short_answer/01_高频简答与原理分析.json",
+    "operating_system/questions/short_answer/02_机制对比与深度原理简答.json",
+    "operating_system/questions/single_choice/01_核心单选综合题单.json",
+    "operating_system/questions/single_choice/02_进阶陷阱与408真题风单选.json"
+  ]
+}
